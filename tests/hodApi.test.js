@@ -306,3 +306,38 @@ test('HOD routes no longer import legacy mock pages or the mock API client', asy
   assert.doesNotMatch(routes, /from ['"]\.\.\/\.\.\/pages\//);
   assert.doesNotMatch(routes, /hodApi|announcementApi|client\.js/);
 });
+
+test('authorized HOD division and offering rosters use their correct RPCs', async () => {
+  const divisionStudents = [{
+    enrollment_id: enrollmentId,
+    student_id: studentId,
+    full_name: 'HOD Division Student',
+    status: 'ACTIVE',
+  }];
+  const offeringStudents = [{
+    enrollment_id: newEnrollmentId,
+    student_id: facultyId,
+    full_name: 'HOD Offering Student',
+    status: 'ACTIVE',
+  }];
+  const { api, calls } = makeApi({
+    get_division_students: divisionStudents,
+    get_offering_students: offeringStudents,
+  });
+
+  assert.deepEqual(await api.getDivisionStudents(targetDivisionId), divisionStudents);
+  assert.deepEqual(await api.getOfferingStudents(targetDivisionId), offeringStudents);
+  assert.deepEqual(calls, [
+    { name: 'get_division_students', args: { p_class_division_id: targetDivisionId } },
+    { name: 'get_offering_students', args: { p_offering_id: targetDivisionId } },
+  ]);
+});
+
+test('HOD roster pages use centralized safe roster errors', async () => {
+  const studentsPage = await readFile(path.join(projectRoot, 'src/portals/hod/pages/HodStudentsPage.jsx'), 'utf8');
+  const monitoringPage = await readFile(path.join(projectRoot, 'src/portals/hod/pages/HodMonitoringPage.jsx'), 'utf8');
+  assert.match(studentsPage, /loadRosterSafely/);
+  assert.match(studentsPage, /rosterError/);
+  assert.match(monitoringPage, /loadRosterSafely/);
+  assert.match(monitoringPage, /rosterError/);
+});

@@ -8,6 +8,36 @@ export function isUuid(value) {
   return typeof value === 'string' && UUID_PATTERN.test(value);
 }
 
+export function normalizePortalRole(role) {
+  return typeof role === 'string' ? role.replace(/^ROLE_/, '') : '';
+}
+
+export function getPortalLoginPath(role) {
+  const normalized = normalizePortalRole(role);
+  return {
+    STUDENT: '/student/login',
+    FACULTY: '/faculty/login',
+    HOD: '/hod/login',
+    ADMIN: '/admin/login',
+  }[normalized] || '/';
+}
+
+export function getSafePortalReturnPath(returnPath, role) {
+  if (typeof returnPath !== 'string' || !returnPath.startsWith('/') || returnPath.startsWith('//')) {
+    return null;
+  }
+  const normalized = normalizePortalRole(role);
+  const portalPath = {
+    STUDENT: '/student',
+    FACULTY: '/faculty',
+    HOD: '/hod',
+    ADMIN: '/admin',
+  }[normalized];
+  return portalPath && (returnPath === portalPath || returnPath.startsWith(`${portalPath}/`))
+    ? returnPath
+    : null;
+}
+
 export function isSupabaseEmailVerified(session) {
   return Boolean(session?.user?.email_confirmed_at);
 }

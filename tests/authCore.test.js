@@ -248,10 +248,11 @@ test('account RPC errors surface and no-argument contract RPCs are invoked witho
   const accountFailure = createRpcInvoker({
     rpc: async () => ({ data: null, error: { message: 'account lookup failed', code: 'XX000' } }),
   });
-  await assert.rejects(fetchAuthoritativeInstitutionState(accountFailure), /get_my_account.*account lookup failed/);
+  await assert.rejects(fetchAuthoritativeInstitutionState(accountFailure), /requested operation could not be completed/i);
   await assert.rejects(invoker('submit_registration', {}), (error) => {
     assert.ok(error instanceof SupabaseRpcError);
-    assert.match(error.message, /submit_registration.*permission denied/);
+    assert.match(error.message, /requested operation could not be completed/i);
+    assert.equal(error.functionName, 'submit_registration');
     assert.equal(error.code, '42501');
     return true;
   });

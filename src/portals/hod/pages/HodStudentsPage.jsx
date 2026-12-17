@@ -3,6 +3,7 @@ import { getHodApi } from '../../../api/hod';
 import { useAuth } from '../../../context/AuthContext';
 import { useHodRequest } from '../useHodRequest';
 import { HodEmpty, HodError, HodHeader, HodLoading } from './HodPageStates';
+import { loadRosterSafely } from '../../../lib/rosterSecurity';
 
 export function HodStudentsPage() {
   const { account } = useAuth();
@@ -24,13 +25,13 @@ export function HodStudentsPage() {
     const activeDivisions = catalogue.divisions.filter((division) => division.is_active);
     const selectedDivisionId = divisionId || activeDivisions[0]?.id || '';
     const selectedDivision = catalogue.divisions.find((division) => division.id === selectedDivisionId) || null;
-    const [students, electiveAllocations] = selectedDivision
+    const [rosterResult, electiveAllocations] = selectedDivision
       ? await Promise.all([
-        api.getDivisionStudents(selectedDivision.id),
+        loadRosterSafely((divisionId) => api.getDivisionStudents(divisionId), selectedDivision.id, 'division'),
         api.getDivisionElectiveAllocations(selectedDivision.id),
       ])
-      : [[], []];
-    return { catalogue, subjects, selectedDivision, selectedDivisionId, students, electiveAllocations };
+      : [{ roster: [], rosterError: null }, []];
+    return { catalogue, subjects, selectedDivision, selectedDivisionId, students: rosterResult.roster, rosterError: rosterResult.rosterError, electiveAllocations };
   }, `hod-students:${account?.department_id}:${divisionId}`);
 
   const runAction = async (label, operation) => {
@@ -54,6 +55,7 @@ export function HodStudentsPage() {
   const catalogue = data?.catalogue;
   const division = data?.selectedDivision;
   const students = data?.students || [];
+  const rosterError = data?.rosterError || null;
   const activeStudents = students.filter((student) => student.status === 'ACTIVE');
   const electives = (data?.subjects || []).filter((subject) => (
     subject.is_elective && division && subject.program_semester_id === division.program_semester_id && subject.is_active
@@ -98,7 +100,8 @@ export function HodStudentsPage() {
       {!division && <HodEmpty>No active class divisions are configured for this department.</HodEmpty>}
       {division && <section className="card">
         <HodHeader title={`${division.display_name} roster`} description="Roster returned by get_division_students; student profiles are not queried directly." />
-        {!students.length ? <HodEmpty>No eligible active or completed enrollments in this division.</HodEmpty>
+        {rosterError ? <div role="alert" className="alert alert-danger">{rosterError}</div>
+        : !students.length ? <HodEmpty>No eligible active or completed enrollments in this division.</HodEmpty>
           : <div style={{ overflowX: 'auto', marginTop: '10px' }}>
             <table className="data-table">
               <thead><tr><th>Elective selection</th><th>Roll number</th><th>Student</th><th>PRN</th><th>Admission type</th><th>Enrollment status</th></tr></thead>

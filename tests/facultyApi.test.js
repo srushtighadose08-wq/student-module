@@ -558,3 +558,70 @@ test('Faculty routes use shared Supabase modules and cannot invoke legacy mock a
     assert.doesNotMatch(source, /api\/client/);
   }
 });
+
+test('faculty offering roster success, empty roster, and denial use the offering RPC only', async () => {
+  const divisionId = 'b23e4567-e89b-42d3-a456-426614174000';
+  const enrollmentId = 'c23e4567-e89b-42d3-a456-426614174000';
+  const calls = [];
+  const successApi = createFacultyApi(authClient, async (name, args) => {
+    calls.push({ name, args });
+    return [{
+      enrollment_id: enrollmentId,
+      student_id: studentId,
+      full_name: 'Eligible Student',
+      status: 'ACTIVE',
+    }];
+  });
+  assert.equal((await successApi.getOfferingStudents(offeringId)).length, 1);
+  assert.deepEqual(calls, [{
+    name: 'get_offering_students',
+    args: { p_offering_id: offeringId },
+  }]);
+
+  const emptyApi = createFacultyApi(authClient, async () => []);
+  assert.deepEqual(await emptyApi.getOfferingStudents(offeringId), []);
+
+  const deniedCalls = [];
+  const deniedApi = createFacultyApi(authClient, async (name, args) => {
+    deniedCalls.push({ name, args });
+    throw new Error('Unauthorized offering access');
+  });
+  await assert.rejects(deniedApi.getOfferingStudents(offeringId), /Unauthorized offering access/);
+  assert.equal(deniedCalls[0].name, 'get_offering_students');
+  assert.equal(deniedCalls.some((call) => call.name === 'get_division_students'), false);
+  assert.equal(divisionId, 'b23e4567-e89b-42d3-a456-426614174000');
+});
+
+test('authorized class-teacher division roster remains available', async () => {
+  const divisionId = 'b23e4567-e89b-42d3-a456-426614174000';
+  const calls = [];
+  const api = createFacultyApi(authClient, async (name, args) => {
+    calls.push({ name, args });
+    return [{
+      enrollment_id: 'c23e4567-e89b-42d3-a456-426614174000',
+      student_id: studentId,
+      full_name: 'Division Student',
+      status: 'ACTIVE',
+    }];
+  });
+  const result = await api.getDivisionStudents(divisionId);
+  assert.equal(result.length, 1);
+  assert.deepEqual(calls, [{
+    name: 'get_division_students',
+    args: { p_class_division_id: divisionId },
+  }]);
+});
+
+test('attendance and examination pages isolate offering rosters and disable stale data', async () => {
+  const attendance = await readFile(path.join(root, 'src/portals/faculty/pages/FacultyAttendancePage.jsx'), 'utf8');
+  const examinations = await readFile(path.join(root, 'src/portals/faculty/pages/FacultyExaminationsPage.jsx'), 'utf8');
+
+  assert.match(attendance, /loadRosterSafely/);
+  assert.match(attendance, /rosterError/);
+  assert.match(attendance, /Boolean\(data\.rosterError\)/);
+  assert.match(attendance, /setRecords\(\{\}\)/);
+  assert.match(examinations, /loadRosterSafely/);
+  assert.match(examinations, /rosterError/);
+  assert.match(examinations, /Boolean\(data\.rosterError\)/);
+  assert.match(examinations, /setMarks\(\{\}\)/);
+});

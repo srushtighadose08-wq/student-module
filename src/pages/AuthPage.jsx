@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, CheckCircle2, GraduationCap, Eye, EyeOff } from 'lucide-react';
+import { AlertCircle, Building2, CheckCircle2, GraduationCap, Presentation, ShieldCheck, Eye, EyeOff } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import {
@@ -10,6 +10,7 @@ import {
 } from '../lib/academicCatalog';
 import { getSupabaseClient } from '../lib/supabase';
 import { validateCredentials } from '../lib/authCore';
+import { getPortalPathForRole } from '../lib/accessControl';
 
 const currentYear = new Date().getFullYear();
 
@@ -32,7 +33,20 @@ export const AuthPage = () => {
   } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
-  const activeTab = location.pathname === '/register' ? 'register' : 'login';
+  const isStudentRegistration = location.pathname === '/student/register';
+  const isFacultyRegistration = location.pathname === '/faculty/register';
+  const isRoleRegistration = isStudentRegistration || isFacultyRegistration;
+  const fixedRegistrationRole = isStudentRegistration ? 'STUDENT' : isFacultyRegistration ? 'FACULTY' : null;
+  const portalConfig = {
+    '/student/login': { role: 'ROLE_STUDENT', heading: 'Student Portal', description: 'Sign in to access subjects, materials, assignments, attendance, examinations and tests.', icon: GraduationCap },
+    '/student/register': { role: 'ROLE_STUDENT', heading: 'Student Portal', description: 'Create a student account and complete institutional registration.', icon: GraduationCap },
+    '/faculty/login': { role: 'ROLE_FACULTY', heading: 'Faculty Portal', description: 'Sign in to manage teaching activities and academic workflows.', icon: Presentation },
+    '/faculty/register': { role: 'ROLE_FACULTY', heading: 'Faculty Portal', description: 'Create a faculty account and complete institutional registration.', icon: Presentation },
+    '/hod/login': { role: 'ROLE_HOD', heading: 'HOD Portal', description: 'Department administration for academic oversight and approvals.', icon: Building2 },
+    '/admin/login': { role: 'ROLE_ADMIN', heading: 'Admin Portal', description: 'Institutional administration and academic configuration oversight.', icon: ShieldCheck },
+  }[location.pathname] || { role: null, heading: 'College LMS', description: 'Sign in or register for an institutional account.', icon: GraduationCap };
+  const activeTab = location.pathname === '/register' || isRoleRegistration ? 'register' : 'login';
+  const isExplicitRoleLogin = Boolean(portalConfig.role);
   const resetMode = location.pathname === '/auth/reset-password';
   const [regRole, setRegRole] = useState('STUDENT');
   const [admissionType, setAdmissionType] = useState('REGULAR');
@@ -108,9 +122,10 @@ export const AuthPage = () => {
   useEffect(() => {
     setFullName(account?.full_name || '');
     setRegRole(
-      registration?.requested_role === 'FACULTY' ? 'FACULTY' : 'STUDENT'
+      fixedRegistrationRole
+      || (registration?.requested_role === 'FACULTY' ? 'FACULTY' : 'STUDENT')
     );
-  }, [session?.user?.id, account, registration]);
+  }, [session?.user?.id, account, registration, fixedRegistrationRole]);
 
   useEffect(() => {
     setDepartmentId('');
@@ -155,7 +170,11 @@ export const AuthPage = () => {
       setSuccessMsg(registeredSession
         ? 'Email signup succeeded. Verify your email to continue with institutional registration.'
         : 'Check your email to verify your address. You can complete institutional registration after verification.');
-      navigate('/login');
+      navigate(fixedRegistrationRole === 'STUDENT'
+        ? '/student/register'
+        : fixedRegistrationRole === 'FACULTY'
+          ? '/faculty/register'
+          : '/register');
       setPassword('');
       setConfirmPassword('');
     } catch (error) {
@@ -338,6 +357,7 @@ export const AuthPage = () => {
     clearMessages();
     try {
       await logout();
+      navigate('/', { replace: true });
     } catch (error) {
       setErrorMsg(error.message || 'Unable to sign out.');
     }
@@ -351,7 +371,7 @@ export const AuthPage = () => {
       </div>
       <div className="form-group">
         <label className="form-label">Requested Role</label>
-        <select className="form-select" value={regRole} onChange={(event) => {
+        <select className="form-select" value={fixedRegistrationRole || regRole} disabled={Boolean(fixedRegistrationRole)} onChange={(event) => {
           setRegRole(event.target.value);
           setProgramId('');
           setSemesterId('');
@@ -512,8 +532,8 @@ export const AuthPage = () => {
       <div className="auth-wrapper">
         <div className="auth-card">
           <div className="auth-header">
-            <div className="auth-logo"><GraduationCap size={32} /></div>
-            <h2 style={{ fontSize: '22px', fontWeight: 800, color: '#0f172a' }}>College Student Portal</h2>
+            <div className="auth-logo">{React.createElement(portalConfig.icon, { size: 32 })}</div>
+            <h2 style={{ fontSize: '22px', fontWeight: 800, color: '#0f172a' }}>{portalConfig.heading}</h2>
             <p style={{ fontSize: '13px', color: '#64748b', marginTop: '4px' }}>Institutional account status</p>
           </div>
           {(errorMsg || authError) && <div className="alert alert-danger"><AlertCircle size={18} /><span>{errorMsg || authError}</span></div>}
@@ -524,26 +544,57 @@ export const AuthPage = () => {
     );
   }
 
+  const roleMismatch = authState === 'approved'
+    && portalConfig.role
+    && user?.role
+    && user.role !== portalConfig.role;
+  const authorizedPortalPath = roleMismatch ? getPortalPathForRole(user.role) : null;
+
   return (
     <div className="auth-wrapper">
       <div className="auth-card">
         <div className="auth-header">
-          <div className="auth-logo"><GraduationCap size={32} /></div>
-          <h2 style={{ fontSize: '22px', fontWeight: 800, color: '#0f172a' }}>College Student Portal</h2>
+          <div className="auth-logo">{React.createElement(portalConfig.icon, { size: 32 })}</div>
+          <h2 style={{ fontSize: '22px', fontWeight: 800, color: '#0f172a' }}>{portalConfig.heading}</h2>
           <p style={{ fontSize: '13px', color: '#64748b', marginTop: '4px' }}>
-            {passwordRecovery ? 'Choose a new password' : resetMode ? 'Reset your password' : activeTab === 'login' ? 'Sign in to access your dashboard' : 'Create an academic account'}
+            {passwordRecovery ? 'Choose a new password' : resetMode ? 'Reset your password' : portalConfig.description}
           </p>
         </div>
 
-        {!resetMode && !passwordRecovery && (
+        {roleMismatch ? (
+          <div>
+            <div className="alert alert-danger">
+              <AlertCircle size={18} />
+              <span>This account is authorized for a different portal. It cannot access {portalConfig.heading}.</span>
+            </div>
+            {authorizedPortalPath && (
+              <button type="button" className="btn btn-primary btn-lg" style={{ width: '100%', marginBottom: '10px' }} onClick={() => navigate(`${authorizedPortalPath}/dashboard`)}>
+                Continue to your authorized portal
+              </button>
+            )}
+            <button type="button" className="auth-tab-btn" onClick={handleLogout}>Sign Out</button>
+          </div>
+        ) : !resetMode && !passwordRecovery && (
           <div className="auth-tabs">
-            <button type="button" className={`auth-tab-btn ${activeTab === 'login' ? 'active' : ''}`} onClick={() => { navigate('/login'); clearMessages(); }}>Login</button>
-            <button type="button" className={`auth-tab-btn ${activeTab === 'register' ? 'active' : ''}`} onClick={() => { navigate('/register'); clearMessages(); }}>Register</button>
+            {isExplicitRoleLogin && !isRoleRegistration ? (
+              <>
+                <span className="auth-tab-btn active" aria-current="page">Login</span>
+              </>
+            ) : isRoleRegistration ? (
+              <span className="auth-tab-btn active" aria-current="page">Register</span>
+            ) : (
+              <>
+                <button type="button" className={`auth-tab-btn ${activeTab === 'login' ? 'active' : ''}`} onClick={() => { navigate('/login'); clearMessages(); }}>Login</button>
+                <button type="button" className={`auth-tab-btn ${activeTab === 'register' ? 'active' : ''}`} onClick={() => { navigate('/register'); clearMessages(); }}>Register</button>
+              </>
+            )}
           </div>
         )}
 
-        {(errorMsg || authError) && <div className="alert alert-danger"><AlertCircle size={18} /><span>{errorMsg || authError}</span></div>}
-        {successMsg && <div className="alert alert-success"><CheckCircle2 size={18} /><span>{successMsg}</span></div>}
+        {!roleMismatch && (
+          <>
+            {(errorMsg || authError) && <div className="alert alert-danger"><AlertCircle size={18} /><span>{errorMsg || authError}</span></div>}
+            {successMsg && <div className="alert alert-success"><CheckCircle2 size={18} /><span>{successMsg}</span></div>}
 
         {passwordRecovery ? (
           <form onSubmit={handlePasswordUpdate}>
@@ -584,6 +635,20 @@ export const AuthPage = () => {
             <button className="btn btn-primary btn-lg" style={{ width: '100%', marginTop: '8px' }} disabled={loading}>{loading ? 'Authenticating...' : 'Sign In to Portal'}</button>
             <button type="button" className="auth-tab-btn" style={{ marginTop: '10px' }} onClick={() => { navigate('/auth/reset-password'); clearMessages(); }}>Forgot password?</button>
             {email && <button type="button" className="auth-tab-btn" onClick={handleResendVerification} disabled={loading}>Resend verification email</button>}
+            {!isExplicitRoleLogin && (
+              <button type="button" className="auth-tab-btn" onClick={() => navigate('/')}>Select a Portal</button>
+            )}
+            {isExplicitRoleLogin && (
+              <>
+                {isStudentRegistration === false && location.pathname === '/student/login' && (
+                  <button type="button" className="auth-tab-btn" onClick={() => navigate('/student/register')}>Student Registration</button>
+                )}
+                {location.pathname === '/faculty/login' && (
+                  <button type="button" className="auth-tab-btn" onClick={() => navigate('/faculty/register')}>Faculty Registration</button>
+                )}
+                <button type="button" className="auth-tab-btn" onClick={() => navigate('/')}>Change Portal</button>
+              </>
+            )}
           </form>
         ) : (
           <form onSubmit={handleRegisterSubmit}>
@@ -607,7 +672,15 @@ export const AuthPage = () => {
               </div>
             </div>
             <button className="btn btn-primary btn-lg" style={{ width: '100%' }} disabled={loading}>{loading ? 'Creating Account...' : 'Create Account & Verify Email'}</button>
+            {isRoleRegistration && (
+              <>
+                <button type="button" className="auth-tab-btn" style={{ marginTop: '10px' }} onClick={() => navigate(location.pathname.replace('/register', '/login'))}>Back to Login</button>
+                <button type="button" className="auth-tab-btn" onClick={() => navigate('/')}>Change Portal</button>
+              </>
+            )}
           </form>
+        )}
+          </>
         )}
       </div>
     </div>

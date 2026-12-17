@@ -65,16 +65,27 @@ export function filterPublishedRecords(records) {
 
 export function normalizeExternalUrl(value) {
   if (typeof value !== 'string' || !value.trim()) return null;
+  if (/[\u0000-\u001f\u007f-\u009f]/.test(value) || value !== value.trim() || value.startsWith('//')) {
+    throw new TypeError('Enter a valid HTTPS external resource URL.');
+  }
   let url;
   try {
-    url = new URL(value.trim());
+    url = new URL(value);
   } catch {
-    throw new TypeError('Enter a valid external resource URL.');
+    throw new TypeError('Enter a valid HTTPS external resource URL.');
   }
-  if (!['https:', 'http:'].includes(url.protocol)) {
-    throw new TypeError('Only HTTP and HTTPS external resource URLs are allowed.');
+  if (url.protocol !== 'https:' || url.username || url.password) {
+    throw new TypeError('External resource links must use HTTPS and cannot include credentials.');
   }
   return url.href;
+}
+
+export function getSafeExternalUrl(value) {
+  try {
+    return normalizeExternalUrl(value);
+  } catch {
+    return null;
+  }
 }
 
 export function mapAssignmentSubmissionArgs(assignment, submission) {

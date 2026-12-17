@@ -12,7 +12,13 @@ export function RequireRole({ role }) {
     return <PortalLoading />;
   }
   if (!session) {
-    return <Navigate to="/login" replace state={{ from: location }} />;
+    const loginPaths = {
+      ROLE_STUDENT: '/student/login',
+      ROLE_FACULTY: '/faculty/login',
+      ROLE_HOD: '/hod/login',
+      ROLE_ADMIN: '/admin/login',
+    };
+    return <Navigate to={loginPaths[role] || '/'} replace state={{ from: location.pathname }} />;
   }
   if (authState !== 'approved' || user?.accountStatus !== 'APPROVED') {
     return <Navigate to="/account-status" replace />;

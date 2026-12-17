@@ -4,6 +4,7 @@ import { getPortalPathForRole } from '../lib/accessControl';
 import { useAuth } from '../context/AuthContext';
 import { AuthPage } from '../pages/AuthPage';
 import { PortalLoading } from '../portals/shared/PortalLoading';
+import { PortalSelection } from '../pages/PortalSelection';
 
 function roleHome(user) {
   const portalPath = getPortalPathForRole(user?.role);
@@ -16,18 +17,22 @@ export function RootRedirect() {
     return <PortalLoading />;
   }
   if (passwordRecovery) return <Navigate to="/auth/reset-password" replace />;
-  if (authState === 'approved' && user) return <Navigate to={roleHome(user)} replace />;
+  if (authState === 'approved' && user) return <PortalSelection />;
   if (session || authState !== 'unauthenticated') return <Navigate to="/account-status" replace />;
-  return <Navigate to="/login" replace />;
+  return <PortalSelection />;
 }
 
-export function PublicAuthRoute() {
+export function PublicAuthRoute({ expectedRole = null, registration = false }) {
   const { authState, loading, passwordRecovery, user } = useAuth();
   if (loading || authState === 'initial_loading' || authState === 'loading_account') {
     return <PortalLoading />;
   }
   if (passwordRecovery) return <Navigate to="/auth/reset-password" replace />;
-  if (authState === 'approved' && user) return <Navigate to={roleHome(user)} replace />;
+  if (authState === 'approved' && user) {
+    if (expectedRole && user.role !== expectedRole) return <AuthPage />;
+    if (expectedRole) return <Navigate to={roleHome(user)} replace />;
+    return <Navigate to={roleHome(user)} replace />;
+  }
   if (authState !== 'unauthenticated' && authState !== 'email_verification_required') {
     return <Navigate to="/account-status" replace />;
   }
@@ -41,7 +46,7 @@ export function AccountStatusRoute() {
   }
   if (passwordRecovery) return <Navigate to="/auth/reset-password" replace />;
   if (authState === 'approved' && user) return <Navigate to={roleHome(user)} replace />;
-  if (!session && authState === 'unauthenticated') return <Navigate to="/login" replace />;
+  if (!session && authState === 'unauthenticated') return <Navigate to="/" replace />;
   return <AuthPage />;
 }
 

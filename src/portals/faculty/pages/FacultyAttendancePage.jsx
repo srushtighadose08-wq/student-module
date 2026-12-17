@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { getFacultyApi } from '../../../api/faculty';
 import { useAuth } from '../../../context/AuthContext';
 import { ATTENDANCE_STATUSES } from '../../../lib/facultyCore';
 import { useFacultyRequest } from '../useFacultyRequest';
 import { FacultyEmpty, FacultyError, FacultyHeader, FacultyLoading } from './FacultyPageStates';
+import { createRosterRequestGuard, loadRosterSafely } from '../../../lib/rosterSecurity';
 
 export function FacultyAttendancePage() {
   const { user } = useAuth();
@@ -15,6 +16,7 @@ export function FacultyAttendancePage() {
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState('');
   const [actionMessage, setActionMessage] = useState('');
+  const rosterGuard = useRef(createRosterRequestGuard());
   const { data, error, loading, retry } = useFacultyRequest(async () => {
     const api = getFacultyApi();
     const terms = await api.getAcademicTerms();
@@ -27,15 +29,19 @@ export function FacultyAttendancePage() {
     const selectedSessionId = sessions.some((session) => session.id === sessionId)
       ? sessionId
       : sessions[0]?.id || '';
-    const [roster, attendanceRecords, summary] = selectedOfferingId
+    const isCurrentRoster = rosterGuard.current.begin();
+    const rosterResult = selectedOfferingId
+      ? await loadRosterSafely((offeringId) => api.getOfferingStudents(offeringId), selectedOfferingId, 'offering')
+      : { roster: [], rosterError: null };
+    if (!isCurrentRoster()) return null;
+    const [attendanceRecords, summary] = selectedOfferingId
       ? await Promise.all([
-        api.getOfferingStudents(selectedOfferingId),
         selectedSessionId ? api.getAttendanceRecords(selectedSessionId) : [],
         api.getOfferingAttendance(selectedOfferingId),
       ])
-      : [[], [], []];
-    return { terms, selectedTermId, allocations, selectedOfferingId, sessions, selectedSessionId, roster, attendanceRecords, summary };
-  }, `faculty-attendance:${termId}:${offeringId}:${sessionId}`);
+      : [[], []];
+    return { terms, selectedTermId, allocations, selectedOfferingId, sessions, selectedSessionId, ...rosterResult, attendanceRecords, summary };
+  }, `faculty-attendance:${user?.id || ''}:${termId}:${offeringId}:${sessionId}`);
 
   useEffect(() => {
     if (!data) return;
@@ -44,6 +50,11 @@ export function FacultyAttendancePage() {
       remarks: record.remarks || '',
     }])));
   }, [data?.selectedSessionId, data?.attendanceRecords]);
+
+  useEffect(() => {
+    rosterGuard.current = createRosterRequestGuard();
+    setRecords({});
+  }, [offeringId, sessionId, user?.id]);
 
   const setRecord = (studentId, key, value) => setRecords((current) => ({
     ...current,
@@ -147,6 +158,7 @@ export function FacultyAttendancePage() {
         </div>
       </FacultyHeader>
       {error && <FacultyError error={error} retry={retry} />}
+      {data?.rosterError && <div role="alert" className="alert alert-danger">{data.rosterError}</div>}
       {actionError && <div role="alert" className="alert alert-danger">{actionError}</div>}
       {actionMessage && <div role="status" className="alert alert-success">{actionMessage}</div>}
       {!data?.allocations?.length ? <FacultyEmpty>No active teaching allocations are available.</FacultyEmpty>
@@ -179,8 +191,8 @@ export function FacultyAttendancePage() {
                   </table>
                   {selectedSession.status === 'DRAFT' && canManageSession && (
                     <div style={{ display: 'flex', gap: '8px', marginTop: '12px' }}>
-                      <button type="button" className="btn btn-secondary" disabled={busy} onClick={saveAttendance}>Save draft attendance</button>
-                      <button type="button" className="btn btn-primary" disabled={busy || !data.attendanceRecords.length} onClick={finalize}>Finalize session</button>
+                      <button type="button" className="btn btn-secondary" disabled={busy || Boolean(data.rosterError) || !data.roster.length} onClick={saveAttendance}>Save draft attendance</button>
+                      <button type="button" className="btn btn-primary" disabled={busy || Boolean(data.rosterError) || !data.roster.length || !data.attendanceRecords.length} onClick={finalize}>Finalize session</button>
                     </div>
                   )}
                   {selectedSession.status === 'DRAFT' && !canManageSession && <p style={{ color: '#64748b' }}>This draft is managed by another faculty owner.</p>}

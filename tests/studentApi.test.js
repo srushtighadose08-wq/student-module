@@ -10,6 +10,7 @@ import {
   mapAssignmentSubmissionArgs,
   mapTestAnswerArgs,
   normalizeExternalUrl,
+  getSafeExternalUrl,
   validateSubmissionFile,
 } from '../src/lib/studentCore.js';
 import { createStudentApi, SubmissionAfterUploadError } from '../src/api/student.js';
@@ -102,9 +103,16 @@ test('assignment submissions map exact RPC args and allow file-only or text-only
 });
 
 test('unsafe external URLs and invalid files are rejected using bucket constraints', () => {
-  assert.throws(() => normalizeExternalUrl('javascript:alert(1)'), /HTTP and HTTPS/);
-  assert.throws(() => normalizeExternalUrl('not a url'), /valid external resource URL/);
+  assert.throws(() => normalizeExternalUrl('javascript:alert(1)'), /HTTPS/);
+  assert.throws(() => normalizeExternalUrl('not a url'), /valid HTTPS external resource URL/);
+  assert.throws(() => normalizeExternalUrl('http://example.org/resource'), /must use HTTPS/);
+  assert.throws(() => normalizeExternalUrl('//example.org/resource'), /valid HTTPS/);
+  assert.throws(() => normalizeExternalUrl('https://user:pass@example.org/resource'), /cannot include credentials/);
+  assert.throws(() => normalizeExternalUrl('https://example.org/\nheader'), /valid HTTPS/);
   assert.equal(normalizeExternalUrl('https://example.org/resource'), 'https://example.org/resource');
+  assert.equal(getSafeExternalUrl('https://example.org/resource'), 'https://example.org/resource');
+  assert.equal(getSafeExternalUrl('javascript:alert(1)'), null);
+  assert.equal(getSafeExternalUrl('/student/dashboard'), null);
 
   assert.equal(validateSubmissionFile({ name: 'solution.pdf', size: 1024, type: 'application/pdf' }), true);
   assert.throws(() => validateSubmissionFile({ name: 'solution.exe', size: 10, type: 'application/pdf' }), /file type is not allowed/);

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { getStudentApi, SubmissionAfterUploadError } from '../../../api/student';
-import { isUuid } from '../../../lib/studentCore';
+import { getSafeExternalUrl, isUuid } from '../../../lib/studentCore';
 import { useStudentAcademic } from '../StudentAcademicContext';
 import { useStudentRequest } from '../useStudentRequest';
 import { StudentEmpty, StudentError, StudentHeader, StudentLoading } from './StudentPageStates';
@@ -162,14 +162,9 @@ function AssignmentSubmission({ assignment, history, onSubmitted }) {
 }
 
 function SafeExternalLink({ value }) {
-  let url;
-  try {
-    url = new URL(value);
-  } catch {
-    return <p role="alert">An invalid external submission URL was returned.</p>;
-  }
-  if (!['http:', 'https:'].includes(url.protocol)) return <p role="alert">An unsafe external URL was blocked.</p>;
-  return <a href={url.href} target="_blank" rel="noopener noreferrer">{url.href}</a>;
+  const url = getSafeExternalUrl(value);
+  if (!url) return <p role="alert">This external submission link is invalid or unsupported.</p>;
+  return <a href={url} target="_blank" rel="noopener noreferrer">Open external submission</a>;
 }
 
 function formatDate(value) {

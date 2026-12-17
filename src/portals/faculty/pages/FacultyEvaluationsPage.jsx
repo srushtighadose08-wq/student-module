@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom';
 import { getFacultyApi } from '../../../api/faculty';
 import { useAuth } from '../../../context/AuthContext';
 import { isStaleEvaluationError } from '../../../lib/facultyCore';
+import { getSafeExternalUrl } from '../../../lib/studentCore';
 import { useFacultyRequest } from '../useFacultyRequest';
 import { FacultyEmpty, FacultyError, FacultyHeader, FacultyLoading } from './FacultyPageStates';
 
@@ -171,14 +172,10 @@ function PrivateSubmissionButton({ path }) {
 }
 
 function SafeExternalLink({ url }) {
-  let validUrl = '';
-  try {
-    const parsed = new URL(url);
-    if (['http:', 'https:'].includes(parsed.protocol)) validUrl = parsed.href;
-  } catch {
-    return <p role="alert">Submission contains an invalid external link.</p>;
-  }
-  return validUrl ? <p><a href={validUrl} target="_blank" rel="noreferrer">Open external submission</a></p> : <p role="alert">Submission contains an unsupported external link.</p>;
+  const validUrl = getSafeExternalUrl(url);
+  return validUrl
+    ? <p><a href={validUrl} target="_blank" rel="noopener noreferrer">Open external submission</a></p>
+    : <p role="alert">Submission contains an invalid or unsupported external link.</p>;
 }
 
 function formatDate(value) {

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { getFacultyApi } from '../../../api/faculty';
 import { useFacultyRequest } from '../useFacultyRequest';
 import { FacultyEmpty, FacultyError, FacultyHeader, FacultyLoading } from './FacultyPageStates';
+import { loadRosterSafely } from '../../../lib/rosterSecurity';
 
 export function FacultyAllocationsPage() {
   const [termId, setTermId] = useState('');
@@ -54,8 +55,10 @@ export function FacultySubjectsPage() {
     const selectedTermId = termId || terms.find((term) => term.status === 'ACTIVE')?.id || null;
     const allocations = await api.getMyFacultyAllocations(selectedTermId);
     const selectedOfferingId = offeringId || allocations[0]?.offering_id || '';
-    const roster = selectedOfferingId ? await api.getOfferingStudents(selectedOfferingId) : [];
-    return { terms, selectedTermId, allocations, selectedOfferingId, roster };
+    const rosterResult = selectedOfferingId
+      ? await loadRosterSafely((offeringId) => api.getOfferingStudents(offeringId), selectedOfferingId, 'offering')
+      : { roster: [], rosterError: null };
+    return { terms, selectedTermId, allocations, selectedOfferingId, ...rosterResult };
   }, `faculty-subjects:${termId}:${offeringId}`);
 
   return (
@@ -72,6 +75,7 @@ export function FacultySubjectsPage() {
       </FacultyHeader>
       {loading && !data ? <FacultyLoading /> : error ? <FacultyError error={error} retry={retry} />
         : !data?.allocations?.length ? <FacultyEmpty>No active teaching allocations are available.</FacultyEmpty>
+          : data.rosterError ? <div role="alert" className="alert alert-danger">{data.rosterError}</div>
           : !data.roster.length ? <FacultyEmpty>No eligible students are enrolled in this offering.</FacultyEmpty>
             : <section className="card">
               <FacultyHeader title={`Roster · ${data.roster.length} students`} description="Active and completed enrollment records returned by get_offering_students." />
@@ -96,13 +100,15 @@ export function FacultyClassTeacherPage() {
     const api = getFacultyApi();
     const [assignments, pending] = await Promise.all([api.getClassTeacherAssignments(), api.getPendingRegistrations()]);
     const selectedDivisionId = divisionId || assignments[0]?.class_division_id || '';
-    const roster = selectedDivisionId ? await api.getDivisionStudents(selectedDivisionId) : [];
+    const rosterResult = selectedDivisionId
+      ? await loadRosterSafely((divisionId) => api.getDivisionStudents(divisionId), selectedDivisionId, 'division')
+      : { roster: [], rosterError: null };
     const selectedAssignments = assignments.filter((item) => item.class_division_id === selectedDivisionId);
     const assignedDivisionIds = new Set(assignments.map((item) => item.class_division_id));
     const requests = pending.filter((request) => (
       request.requested_role === 'STUDENT' && assignedDivisionIds.has(request.class_division_id)
     ));
-    return { assignments, selectedDivisionId, selectedAssignments, roster, requests };
+    return { assignments, selectedDivisionId, selectedAssignments, ...rosterResult, requests };
   }, `faculty-class-teacher:${divisionId}`);
 
   const review = async (request, decision) => {
@@ -135,7 +141,8 @@ export function FacultyClassTeacherPage() {
       {!data?.assignments?.length ? <FacultyEmpty>No class teacher responsibilities are assigned to your account.</FacultyEmpty>
         : <section className="card">
           <FacultyHeader title="Eligible student roster" description="Roster access is authorized by get_division_students." />
-          {!data.roster.length ? <FacultyEmpty>No active or completed enrollments in this division.</FacultyEmpty>
+          {data.rosterError ? <div role="alert" className="alert alert-danger">{data.rosterError}</div>
+          : !data.roster.length ? <FacultyEmpty>No active or completed enrollments in this division.</FacultyEmpty>
             : <div style={{ overflowX: 'auto', marginTop: '12px' }}>
               <table className="data-table"><thead><tr><th>Roll number</th><th>Student</th><th>PRN</th><th>Admission type</th><th>Status</th></tr></thead>
                 <tbody>{data.roster.map((student) => <tr key={student.enrollment_id}><td>{student.roll_number}</td><td>{student.full_name}</td><td>{student.prn || '—'}</td><td>{student.admission_type || '—'}</td><td>{student.status}</td></tr>)}</tbody>

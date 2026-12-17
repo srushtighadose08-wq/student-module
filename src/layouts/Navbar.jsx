@@ -2,15 +2,18 @@ import React, { useState } from 'react';
 import { Menu, Bell, LogOut, Search, User, CheckCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useNotification } from '../context/NotificationContext';
+import { useNavigate } from 'react-router-dom';
 
 export const Navbar = ({ pageTitle, toggleSidebar, setActivePage }) => {
   const { user, logout } = useAuth();
   const { notifications, unreadCount, notificationError, notificationsLoading, markAsRead, markAllAsRead, showToast } = useNotification();
+  const navigate = useNavigate();
   const [showNotifications, setShowNotifications] = useState(false);
 
   const handleLogout = async () => {
     try {
       await logout();
+      navigate('/', { replace: true });
     } catch (error) {
       showToast(error.message || 'Unable to sign out.', 'error');
     }

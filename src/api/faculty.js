@@ -24,7 +24,7 @@ import { createSingleFlight, requireRpcArray, requireRpcRecord, requireRpcRecord
 
 function throwQueryError(operation, error) {
   if (!error) return;
-  const failure = new Error(`${operation} failed: ${error.message || 'Supabase request failed.'}`);
+  const failure = new Error(`${operation} failed. Please try again.`);
   failure.code = error.code;
   failure.cause = error;
   throw failure;

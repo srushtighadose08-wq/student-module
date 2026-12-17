@@ -2,7 +2,7 @@ const ELIGIBLE_TERM_STATUSES = ['SELECTION_OPEN', 'ACTIVE'];
 
 export class AcademicCatalogError extends Error {
   constructor(table, cause) {
-    super(`Unable to load ${table} from the academic catalogue: ${cause.message}`);
+    super('Unable to load academic catalogue data. Please try again.');
     this.name = 'AcademicCatalogError';
     this.table = table;
     this.cause = cause;

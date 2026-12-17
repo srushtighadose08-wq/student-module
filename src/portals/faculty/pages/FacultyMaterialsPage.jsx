@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { getFacultyApi } from '../../../api/faculty';
 import { useAuth } from '../../../context/AuthContext';
 import { MATERIAL_TYPES } from '../../../lib/facultyCore';
+import { getSafeExternalUrl } from '../../../lib/studentCore';
 import { useFacultyRequest } from '../useFacultyRequest';
 import { FacultyEmpty, FacultyError, FacultyHeader, FacultyLoading } from './FacultyPageStates';
 
@@ -141,7 +142,7 @@ export function FacultyMaterialsPage() {
                     {material.description && <p>{material.description}</p>}
                     <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
                       {material.storage_path && <button className="btn btn-sm btn-secondary" type="button" onClick={() => openFile(material)}>Open private file</button>}
-                      {material.external_url && <a className="btn btn-sm btn-secondary" href={material.external_url} target="_blank" rel="noreferrer">Open link</a>}
+                      {material.external_url && <SafeMaterialLink value={material.external_url} />}
                       {material.created_by === user?.id && material.status === 'DRAFT' && <button className="btn btn-sm btn-primary" type="button" disabled={busy} onClick={() => updateStatus(material, 'PUBLISHED')}>Publish</button>}
                       {material.created_by === user?.id && material.status !== 'ARCHIVED' && <button className="btn btn-sm btn-secondary" type="button" disabled={busy} onClick={() => updateStatus(material, 'ARCHIVED')}>Archive</button>}
                     </div>
@@ -152,4 +153,11 @@ export function FacultyMaterialsPage() {
         </>}
     </div>
   );
+}
+
+function SafeMaterialLink({ value }) {
+  const url = getSafeExternalUrl(value);
+  return url
+    ? <a className="btn btn-sm btn-secondary" href={url} target="_blank" rel="noopener noreferrer">Open link</a>
+    : <span role="alert">External link unavailable.</span>;
 }

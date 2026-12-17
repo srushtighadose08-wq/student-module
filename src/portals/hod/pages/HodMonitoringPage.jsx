@@ -3,6 +3,7 @@ import { getHodApi } from '../../../api/hod';
 import { useAuth } from '../../../context/AuthContext';
 import { useHodRequest } from '../useHodRequest';
 import { HodEmpty, HodError, HodHeader, HodLoading } from './HodPageStates';
+import { loadRosterSafely } from '../../../lib/rosterSecurity';
 
 export function HodMonitoringPage() {
   const { account } = useAuth();
@@ -21,14 +22,14 @@ export function HodMonitoringPage() {
       ? offeringId
       : offerings[0]?.offering_id || '';
     if (!selectedOfferingId) return { catalogue, selectedTermId, offerings, selectedOfferingId, attendance: [], roster: [], assignments: [], tests: [], examinations: [] };
-    const [attendance, roster, assignments, tests, examinations] = await Promise.all([
+    const [attendance, rosterResult, assignments, tests, examinations] = await Promise.all([
       api.getOfferingAttendance(selectedOfferingId),
-      api.getOfferingStudents(selectedOfferingId),
+      loadRosterSafely((offeringId) => api.getOfferingStudents(offeringId), selectedOfferingId, 'offering'),
       api.getOfferingAssignments([selectedOfferingId]),
       api.getOfferingTests([selectedOfferingId]),
       api.getOfferingExaminations([selectedOfferingId]),
     ]);
-    return { catalogue, selectedTermId, offerings, selectedOfferingId, attendance, roster, assignments, tests, examinations };
+    return { catalogue, selectedTermId, offerings, selectedOfferingId, attendance, roster: rosterResult.roster, rosterError: rosterResult.rosterError, assignments, tests, examinations };
   }, `hod-monitoring:${account?.department_id}:${termId}:${offeringId}`);
 
   const loadReport = async (type, id, operation) => {
@@ -90,7 +91,8 @@ export function HodMonitoringPage() {
         </section>}
       {data?.offerings?.length > 0 && <section className="card">
         <HodHeader title="Offering-specific eligible roster" description="get_offering_students applies enrollment_matches_offering; elective eligibility is not inferred from the division roster." />
-        {!data.roster?.length ? <HodEmpty>No active or completed students are eligible for this specific offering.</HodEmpty>
+        {data.rosterError ? <div role="alert" className="alert alert-danger">{data.rosterError}</div>
+        : !data.roster?.length ? <HodEmpty>No active or completed students are eligible for this specific offering.</HodEmpty>
           : <div style={{ overflowX: 'auto', marginTop: '10px' }}>
             <table className="data-table">
               <thead><tr><th>Roll number</th><th>Student</th><th>PRN</th><th>Admission type</th><th>Enrollment status</th></tr></thead>

@@ -1,9 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { getFacultyApi } from '../../../api/faculty';
 import { useAuth } from '../../../context/AuthContext';
 import { EXAM_STATUSES, EXAM_TYPES } from '../../../lib/facultyCore';
 import { useFacultyRequest } from '../useFacultyRequest';
 import { FacultyEmpty, FacultyError, FacultyHeader, FacultyLoading } from './FacultyPageStates';
+import { createRosterRequestGuard, loadRosterSafely } from '../../../lib/rosterSecurity';
 
 const blankExam = {
   title: '',
@@ -27,6 +28,7 @@ export function FacultyExaminationsPage() {
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState('');
   const [actionMessage, setActionMessage] = useState('');
+  const rosterGuard = useRef(createRosterRequestGuard());
   const { data, error, loading, retry } = useFacultyRequest(async () => {
     const api = getFacultyApi();
     const terms = await api.getAcademicTerms();
@@ -41,14 +43,16 @@ export function FacultyExaminationsPage() {
       : examinations[0]?.id || '';
     const exam = examinations.find((item) => item.id === selectedExaminationId);
     const canManageExam = exam?.created_by === user?.id;
-    const [roster, existingMarks] = exam
-      ? await Promise.all([
-        api.getOfferingStudents(selectedOfferingId),
-        canManageExam ? api.getExaminationMarks(selectedExaminationId) : [],
-      ])
-      : [[], []];
-    return { terms, selectedTermId, allocations, selectedOfferingId, examinations, selectedExaminationId, exam, canManageExam, roster, existingMarks };
-  }, `faculty-examinations:${termId}:${offeringId}:${examinationId}`);
+    const isCurrentRoster = rosterGuard.current.begin();
+    const rosterResult = selectedOfferingId && exam
+      ? await loadRosterSafely((offeringId) => api.getOfferingStudents(offeringId), selectedOfferingId, 'offering')
+      : { roster: [], rosterError: null };
+    if (!isCurrentRoster()) return null;
+    const existingMarks = exam && canManageExam
+      ? await api.getExaminationMarks(selectedExaminationId)
+      : [];
+    return { terms, selectedTermId, allocations, selectedOfferingId, examinations, selectedExaminationId, exam, canManageExam, ...rosterResult, existingMarks };
+  }, `faculty-examinations:${user?.id || ''}:${termId}:${offeringId}:${examinationId}`);
 
   useEffect(() => {
     if (!data) return;
@@ -58,6 +62,11 @@ export function FacultyExaminationsPage() {
       remarks: row.remarks || '',
     }])));
   }, [data?.selectedExaminationId, data?.existingMarks]);
+
+  useEffect(() => {
+    rosterGuard.current = createRosterRequestGuard();
+    setMarks({});
+  }, [offeringId, examinationId, user?.id]);
 
   const updateMarks = (studentId, key, value) => setMarks((current) => ({
     ...current,
@@ -145,6 +154,7 @@ export function FacultyExaminationsPage() {
         </div>
       </FacultyHeader>
       {error && <FacultyError error={error} retry={retry} />}
+      {data?.rosterError && <div role="alert" className="alert alert-danger">{data.rosterError}</div>}
       {actionError && <div role="alert" className="alert alert-danger">{actionError}</div>}
       {actionMessage && <div role="status" className="alert alert-success">{actionMessage}</div>}
       {!data?.allocations?.length ? <FacultyEmpty>No active teaching allocations are available.</FacultyEmpty>
@@ -190,7 +200,7 @@ export function FacultyExaminationsPage() {
                           </tr>;
                         })}</tbody>
                       </table>
-                      <button type="button" className="btn btn-primary" disabled={busy} onClick={saveMarks}>Save entered marks</button>
+                      <button type="button" className="btn btn-primary" disabled={busy || Boolean(data.rosterError) || !data.roster.length} onClick={saveMarks}>Save entered marks</button>
                     </>}
                 </div>
               )}

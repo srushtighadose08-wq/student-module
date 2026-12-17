@@ -17,8 +17,9 @@ const NO_ARGUMENT_RPCS = new Set([
 
 export class SupabaseRpcError extends Error {
   constructor(functionName, cause) {
-    super(`Supabase RPC "${functionName}" failed: ${cause.message}`);
+    super('The requested operation could not be completed. Please try again.');
     this.name = 'SupabaseRpcError';
+    this.functionName = functionName;
     this.code = cause.code;
     this.cause = cause;
   }
