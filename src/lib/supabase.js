@@ -11,6 +11,8 @@ const NO_ARGUMENT_RPCS = new Set([
   'get_unread_notification_count',
   'mark_all_notifications_read',
   'get_notification_preferences',
+  'get_department_faculty',
+  'get_department_subjects',
 ]);
 
 export class SupabaseRpcError extends Error {
